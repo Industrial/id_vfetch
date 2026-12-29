@@ -9,26 +9,48 @@
 --   Io           the staging directory or the target's database
 --   Import       the import into the target store failed
 --   Usage        the command line or the trusted keys
+@derive Debug
+pub data VfetchError
+  = Transient String
+  | Refused String
+  | Missing String
+  | Untrusted String
+  | Unsupported String
+  | Corrupt String
+  | Io String
+  | Import String
+  | Usage String
 
-export errors VfetchError
-  Transient String    "#{0}"
-  Refused String      "#{0}"
-  Missing String      "#{0} is in none of the caches"
-  Untrusted String    "#{0}"
-  Unsupported String  "#{0}"
-  Corrupt String      "#{0}"
-  Io String           "#{0}"
-  Import String       "import: #{0}"
-  Usage String        "#{0}"
+instance std::fmt::Display VfetchError
+  fmt : &Self -> &mut std::fmt::Formatter '_ -> std::fmt::Result
+  fmt it f =
+    | it is VfetchError::Transient _0 = write!(f, "{}", _0)
+    | it is VfetchError::Refused _0 = write!(f, "{}", _0)
+    | it is VfetchError::Missing _0 = write!(f, "{} is in none of the caches", _0)
+    | it is VfetchError::Untrusted _0 = write!(f, "{}", _0)
+    | it is VfetchError::Unsupported _0 = write!(f, "{}", _0)
+    | it is VfetchError::Corrupt _0 = write!(f, "{}", _0)
+    | it is VfetchError::Io _0 = write!(f, "{}", _0)
+    | it is VfetchError::Import _0 = write!(f, "import: {}", _0)
+    | it is VfetchError::Usage _0 = write!(f, "{}", _0)
+
+instance std::error::Error VfetchError
 
 -- Only a transient fault is worth another attempt.
-export is_transient : &VfetchError -> bool
+pub is_transient : &VfetchError -> bool
 is_transient e =
-  case e of
-    Transient _ -> true
-    _ -> false
+  | e is Transient _ = true
+  | _ = false
 
-test "only transient faults are retried"
-  assert! \-> is_transient (&Transient (.to_string "reset"))
-  assert! \-> !(is_transient (&Corrupt (.to_string "bad hash")))
-  assert! \-> !(is_transient (&Refused (.to_string "HTTP 404")))
+rust
+  #[cfg(test)]
+  mod __vlt_tests {
+      use super::*;
+
+      #[test]
+      fn only_transient_faults_are_retried() {
+          assert!(is_transient(&Transient("reset".to_string())));
+          assert!(!(is_transient(&Corrupt("bad hash".to_string()))));
+          assert!(!(is_transient(&Refused("HTTP 404".to_string()))));
+      }
+  }
