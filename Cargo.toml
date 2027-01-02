@@ -33,7 +33,7 @@ liblzma = "0.4"
 zstd = "0.13"
 # The store primitives: store paths, narinfo, signatures, hashes, the store
 # database. default.nix roots its source at rust/tools so the path resolves.
-nix-store-core = { package = "id_vstore", version = "=0.3.1" }
+nix-store-core = { package = "id_vstore", version = "=0.3.2" }
 # The target store's database, read-only; the same version nix-store-core opens.
 rusqlite = { version = "0.41", features = ["bundled"] }
 sha2 = "0.10"
@@ -50,8 +50,8 @@ ed25519-dalek = "2"
 # Voltaic as a library: build.rs compiles src/*.vlt into OUT_DIR. Pinned
 # exactly; 0.2.0 has silent miscompiles that 0.2.1 fixes.
 [build-dependencies]
-voltaic-driver = "=3.1.0"
-voltaic-diag = "=3.1.0"
+voltaic-driver = "=3.2.0"
+voltaic-diag = "=3.2.0"
 
 [lib]
 name = "vfetch"
