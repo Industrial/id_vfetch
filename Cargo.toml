@@ -1,6 +1,6 @@
 [package]
 name = "id_vfetch"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 authors = ["Industrial <tom.wieland@gmail.com>"]
 description = "Concurrent closure substitution from Nix binary caches (a faster nix copy --from)"
