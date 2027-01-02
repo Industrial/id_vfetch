@@ -37,7 +37,7 @@ import std::sync::Arc
 
 import std::collections::BTreeMap
 
-import id_effect::{Concurrency, Effect, HNil, Pool, for_each_par, from_async, succeed, suspend}
+import id_effect::{Concurrency, Effect, HNil, Pool, for_each_par, from_async, from_result, succeed, suspend}
 
 import nix_store_core::hash
 
@@ -49,7 +49,6 @@ import crate::fault::VfetchError
 
 import crate::importer::{Importer, ImporterService}
 
-import crate::remote::lifted
 
 import crate::stage::{Staging, discard, nar_file}
 
@@ -87,7 +86,7 @@ worker_error e = VfetchError::Import (e.to_string ())
 
 -- A `nix daemon --stdio` for `store`, shaken hands with over its pipes.
 stdio_link : String -> Effect Link VfetchError HNil
-stdio_link store = (suspend (move \-> lifted (spawn_daemon (&store)))).flat_map (\parts -> linked parts)
+stdio_link store = (suspend (move \-> from_result (spawn_daemon (&store)))).flat_map (\parts -> linked parts)
 
 rust
   struct Spawned {
@@ -143,7 +142,7 @@ add_one : Pool Link VfetchError -> Staging -> NarInfo -> Effect () VfetchError H
 add_one pool staging info =
   file = nar_file (&staging) (&info.store_path)
   path = info.store_path.clone ()
-  (suspend (move \-> lifted (path_info_of (&info)))).flat_map (move \pi -> (from_async (move \-> open_nar file)).flat_map (move \nar -> Effect::scoped (move \scope -> (pool.get (&scope)).flat_map (move \link -> (add_to_store_nar_reader (&link.daemon) pi nar false false).map_err (move \e -> VfetchError::Import (format!("{path}: {e}")))))))
+  (suspend (move \-> from_result (path_info_of (&info)))).flat_map (move \pi -> (from_async (move \-> open_nar file)).flat_map (move \nar -> Effect::scoped (move \scope -> (pool.get (&scope)).flat_map (move \link -> (add_to_store_nar_reader (&link.daemon) pi nar false false).map_err (move \e -> VfetchError::Import (format!("{path}: {e}")))))))
 
 -- The batch in waves: each path after every reference it has in the batch.
 pub waves : &[NarInfo] -> Vec (Vec NarInfo)

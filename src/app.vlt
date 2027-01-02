@@ -22,7 +22,7 @@ import std::path::PathBuf
 
 import std::process::ExitCode
 
-import id_effect::{Effect, HNil, effect, hlist, suspend}
+import id_effect::{Effect, HNil, effect, from_result, hlist, suspend}
 
 import id_effect_platform::command::{ProcessRuntimeService, TokioProcessRuntime}
 
@@ -44,7 +44,7 @@ import crate::fetch::{Report, Request, program}
 
 import crate::importer::nix_copy
 
-import crate::remote::{RemoteService, http, lifted}
+import crate::remote::{RemoteService, http}
 
 import crate::narcache::{Clock, cached, conf_ttl, serve_root, user_root}
 
@@ -113,30 +113,20 @@ report r =
   eprintln! \-> "vfetch: {(r.closure)} paths: {(r.valid)} valid already, {(r.staged)} staged by an earlier run, {(r.fetched)} fetched ({(r.nar_bytes)} NAR bytes), imported"
   ()
 
--- The run with the live capabilities.
+-- The run with the live capabilities. `main_code` runs it `on_executor`:
+-- `run_main` polls its root fiber outside the tokio context reqwest needs.
 live : Options -> Effect () VfetchError HNil
 live o =
   rust
     effect! {
-        let req = ~suspend({ let o = o.clone(); move || lifted(request_of(&o)) });
-        let target = ~suspend({ let to = o.to.clone(); move || lifted(open(db_of_store(to.as_deref()))) });
+        let req = ~suspend({ let o = o.clone(); move || from_result(request_of(&o)) });
+        let target = ~suspend({ let to = o.to.clone(); move || from_result(open(db_of_store(to.as_deref()))) });
         let importer = match o.importer {
             ImporterKind::Worker => worker(req.staging.clone(), o.to.clone(), req.jobs.min(IMPORT_CONNECTIONS)),
             ImporterKind::NixCopy => nix_copy(req.staging.clone(), o.to.clone(), o.trusted_keys.clone(), ProcessRuntimeService::new(TokioProcessRuntime)),
         };
         let r = ~program(req).provide_env(hlist![cli_remote(&o.nix_conf), target, importer]);
         report(&r)
-    }
-
--- On a fiber of the runtime's executor: `run_main` polls its root fiber on
--- the calling thread, outside the tokio context reqwest needs, so the run is
--- the root's child. An interrupt of the root interrupts and awaits it.
-supervised : Options -> Effect () VfetchError HNil
-supervised o =
-  rust
-    effect! {
-        let child = ~live(o).fork();
-        ~child.join::<HNil>()
     }
 
 -- A key file named by VFETCH_TRUSTED_KEY_FILE (whitespace-separated keys): how
@@ -178,18 +168,10 @@ serve_live : ServeOptions -> Effect Infallible VfetchError HNil
 serve_live o =
   rust
     effect! {
-        let up = ~suspend({ let o = o.clone(); move || lifted(serve_upstreams(&o)) });
-        let host = ~suspend({ let l = o.listen.clone(); move || lifted(host_of(&l)) });
+        let up = ~suspend({ let o = o.clone(); move || from_result(serve_upstreams(&o)) });
+        let host = ~suspend({ let l = o.listen.clone(); move || from_result(host_of(&l)) });
         eprintln!("vfetch serve: on http://{} for {}", o.listen, up.caches.join(" "));
         ~serving(serve_remote(&o.nix_conf), up, host)
-    }
-
-serve_supervised : ServeOptions -> Effect Infallible VfetchError HNil
-serve_supervised o =
-  rust
-    effect! {
-        let child = ~serve_live(o).fork();
-        ~child.join::<HNil>()
     }
 
 serve_main : &[String] -> ExitCode
@@ -197,7 +179,7 @@ serve_main args =
   | (parse_serve args) is Err e =
     eprintln!("vfetch serve: {e}\n{SERVE_USAGE}")
     ExitCode::from 2
-  | (parse_serve args) is Ok o = id_effect_cli::run_main (serve_supervised o) HNil (id_effect_cli::RunMainConfig::default ())
+  | (parse_serve args) is Ok o = id_effect_cli::run_main (id_effect_cli::on_executor (serve_live o)) HNil (id_effect_cli::RunMainConfig::default ())
 
 pub main_code : ExitCode
 main_code =
@@ -217,7 +199,7 @@ if_help o =
   | o.help =
     println!("{USAGE}")
     ExitCode::SUCCESS
-  | _ = id_effect_cli::run_main (supervised o) HNil (id_effect_cli::RunMainConfig::default ())
+  | _ = id_effect_cli::run_main (id_effect_cli::on_executor (live o)) HNil (id_effect_cli::RunMainConfig::default ())
 
 rust
   #[cfg(test)]

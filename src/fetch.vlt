@@ -16,7 +16,7 @@
 import std::collections::{BTreeMap, BTreeSet}
 import std::time::{Duration, Instant}
 
-import id_effect::{Concurrency, Deferred, Effect, FiberHandle, HCons, HNil, Schedule, Semaphore, Stream, all, effect, fail, for_each_par, succeed, suspend, sync}
+import id_effect::{Concurrency, Deferred, Effect, FiberHandle, HCons, HNil, Schedule, Semaphore, Stream, all, effect, fail, for_each_par, from_result, succeed, suspend, sync}
 import id_effect_platform::http::HttpBody
 import nix_store_core::narinfo::{NarInfo, NarInfoFile, parse}
 import nix_store_core::signing::PublicKey
@@ -24,7 +24,7 @@ import nix_store_core::signing::PublicKey
 import crate::fault::{VfetchError, is_transient}
 import crate::importer::ImporterService
 import crate::plan::{nar_url, narinfo_url, topo, trusted}
-import crate::remote::{RemoteService, lifted}
+import crate::remote::RemoteService
 import crate::stage::{Sink, Staging, feed, finish, open_sink, prepare, staged}
 import crate::target::TargetService
 
@@ -75,7 +75,7 @@ pub data Report
 
 -- Transient faults only, five attempts, backoff from 250ms, jittered.
 backoff : Schedule (Duration, u64) VfetchError
-backoff = ((Schedule::exponential $ Duration::from_millis 250).intersect (Schedule::recurs 4)).jittered ().while_input (\e -> is_transient e)
+backoff = (Schedule::transient (Duration::from_millis 250) 4).while_input (\e -> is_transient e)
 
 -- The narinfo text at `url`, or None when the cache does not have it.
 pub narinfo_text : RemoteService -> String -> Effect (Option String) VfetchError HNil
@@ -101,7 +101,7 @@ query ctx path i =
 answered : Ctx -> String -> usize -> String -> Option String -> Effect (String, Source) VfetchError HNil
 answered ctx path i cache text =
   | text is None   = query ctx path $ i + 1
-  | text is Some t = lifted $ accept (&ctx.req.keys) path cache t
+  | text is Some t = from_result $ accept (&ctx.req.keys) path cache t
 
 -- Not valid in the target: staged already, or from the caches.
 unknown : Ctx -> String -> Effect (String, Source) VfetchError HNil
@@ -201,7 +201,7 @@ pub stall : Duration
 stall = Duration::from_secs 60
 
 drain : String -> HttpBody -> Sink -> Effect Sink VfetchError HNil
-drain url body sink = (chunks url body).run_fold_effect sink (\s c -> lifted $ feed s c)
+drain url body sink = (chunks url body).run_fold_effect sink (\s c -> from_result $ feed s c)
 
 -- One attempt at one NAR, from its first byte.
 attempt : Ctx -> String -> NarInfoFile -> Effect u64 VfetchError HNil
@@ -212,7 +212,7 @@ attempt ctx cache f =
   s2   = ctx.req.staging.clone ()
   f1   = f.clone ()
   info = f.info.clone ()
-  ((ctx.remote.0.body url).flat_map (move \body -> (suspend $ move \-> lifted $ open_sink (&s1) (&f1)).flat_map (move \sink -> drain u body sink))).flat_map (move \sink -> suspend $ move \-> lifted $ finish (&s2) (&info) sink)
+  ((ctx.remote.0.body url).flat_map (move \body -> (suspend $ move \-> from_result $ open_sink (&s1) (&f1)).flat_map (move \sink -> drain u body sink))).flat_map (move \sink -> suspend $ move \-> from_result $ finish (&s2) (&info) sink)
 
 fetch_one : Ctx -> String -> NarInfoFile -> Effect u64 VfetchError HNil
 fetch_one ctx cache f = Effect::retry (move \-> attempt (ctx.clone ()) (cache.clone ()) $ f.clone ()) (backoff ())
@@ -348,7 +348,7 @@ run ctx importer =
   staging = ctx.req.staging.clone ()
   roots   = ctx.req.paths.clone ()
   c       = ctx.clone ()
-  ((suspend $ move \-> lifted $ prepare $ &staging).flat_map (move \_ -> now ())).flat_map (move \t0 -> ((walk c roots (Walk {
+  ((suspend $ move \-> from_result $ prepare $ &staging).flat_map (move \_ -> now ())).flat_map (move \t0 -> ((walk c roots (Walk {
     known = BTreeMap::new (),
     pending = Vec::new (),
   })).map (move \w -> phase (format!("walked {} paths", w.known.len())) t0 w)).flat_map (move \w -> fetched_then_imported importer w t0))

@@ -10,12 +10,11 @@
 -- `MemoryImporter` records what it was given, for tests.
 import std::sync::{Arc, Mutex}
 
-import id_effect::{Effect, HNil, succeed}
+import id_effect::{Effect, HNil, from_result, succeed}
 import id_effect_platform::command::{CommandSpec, ProcessRuntimeService}
 import nix_store_core::narinfo::NarInfo
 
 import crate::fault::VfetchError
-import crate::remote::lifted
 import crate::stage::{Staging, discard}
 
 -- `add_all` takes a whole batch, references first. An importer that `streams`
@@ -80,7 +79,7 @@ rust
           } else {
               let cmd = copy_command(&self.staging, &self.to, &self.keys, &infos);
               let s = self.staging.clone();
-              self.runtime.0.spawn_wait(cmd).map_err(|e| VfetchError::Import(format!("running nix: {e}"))).flat_map(move |status| lifted(copied(s, infos, status)))
+              self.runtime.0.spawn_wait(cmd).map_err(|e| VfetchError::Import(format!("running nix: {e}"))).flat_map(move |status| from_result(copied(s, infos, status)))
           }
       }
 
