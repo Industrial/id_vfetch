@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 - 2027-01-02
+
+### Fixes and other changes
+
+- chore(deps): bump 5 dependencies to their latest releases (#2) (02d0060)
+
 ## 0.1.0 - 2026-12-29
 
 First version in its own repository: extracted from
