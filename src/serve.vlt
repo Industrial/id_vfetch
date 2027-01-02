@@ -25,7 +25,7 @@ import axum::response::{IntoResponse, Response}
 
 import bytes::Bytes
 
-import id_effect::{Effect, HCons, HNil, effect, race_all, succeed}
+import id_effect::{Effect, HCons, HNil, effect, from_result, race_all, succeed}
 
 import id_effect_axum::{HostConfig, execute, serve}
 
@@ -43,7 +43,7 @@ import crate::fetch::{chunks, narinfo_text}
 
 import crate::plan::trusted
 
-import crate::remote::{RemoteService, lifted}
+import crate::remote::RemoteService
 
 -- Nix asks substituters in priority order, lowest first: this is ahead of
 -- every cache that advertises one (vcache 30, cache.nixos.org 40, cachix 41).
@@ -126,7 +126,7 @@ vouch keys i cache hash t =
 from_upstream : RemoteService -> Vec PublicKey -> usize -> String -> String -> Effect String VfetchError HNil
 from_upstream remote keys i cache hash =
   url = format!("{cache}/{hash}.narinfo")
-  (narinfo_text remote url).flat_map (move \text -> lifted (vouched (&keys) i (&cache) (&hash) text))
+  (narinfo_text remote url).flat_map (move \text -> from_result (vouched (&keys) i (&cache) (&hash) text))
 
 -- Every upstream at once; the first trusted answer, or None.
 pub first_answer : RemoteService -> Upstreams -> String -> Effect (Option String) VfetchError HNil

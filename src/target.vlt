@@ -26,13 +26,12 @@ import std::sync::{Arc, Mutex}
 
 import rusqlite::Connection
 
-import id_effect::{Effect, HNil, succeed, suspend}
+import id_effect::{Effect, HNil, from_result, succeed, suspend}
 
 import nix_store_core::db
 
 import crate::fault::VfetchError
 
-import crate::remote::lifted
 
 rust
   pub trait TargetStore {
@@ -68,7 +67,7 @@ instance TargetStore SqliteTarget
   valid : &Self -> String -> Effect bool VfetchError HNil
   valid it path =
     c = it.conn.clone ()
-    suspend (move \-> lifted (query c path))
+    suspend (move \-> from_result (query c path))
 
 -- The target whose database is at `db_path`, if it has one.
 pub open : Option String -> Result TargetService VfetchError

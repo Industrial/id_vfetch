@@ -20,22 +20,22 @@ build = "build.rs"
 # vcache serves), its bodies as bytes.
 axum = "0.8.9"
 bytes = "1"
-id_effect_axum = "=0.13.0"
+id_effect_axum = "=0.15.0"
 # One id_effect version per build (types do not unify): pinned exactly, like
 # nix-store-core and vcache.
-id_effect = "=0.13.0"
-id_effect_cli = "=0.13.0"
+id_effect = "=0.15.0"
+id_effect_cli = "=0.15.0"
 # The HTTP client (reqwest behind the HttpClient capability, streamed bodies)
 # and the subprocess port the temporary importer runs `nix copy` through.
-id_effect_platform = "=0.13.0"
+id_effect_platform = "=0.15.0"
 # xz and zstd NARs, decoded as they stream in.
 liblzma = "0.4"
 zstd = "0.13"
 # The store primitives: store paths, narinfo, signatures, hashes, the store
 # database. default.nix roots its source at rust/tools so the path resolves.
-nix-store-core = { package = "id_vstore", version = "=0.1.0" }
+nix-store-core = { package = "id_vstore", version = "=0.3.1" }
 # The target store's database, read-only; the same version nix-store-core opens.
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
 sha2 = "0.10"
 # The `nix daemon --stdio` children the worker importer talks to for a store
 # other than the system one (pipes for nix-store-core's worker::open_halves).

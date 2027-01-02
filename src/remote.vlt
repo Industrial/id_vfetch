@@ -8,7 +8,7 @@ import std::collections::HashMap
 import std::sync::{Arc, Mutex}
 import std::time::Duration
 
-import id_effect::{Effect, HNil, fail, succeed}
+import id_effect::{Effect, HNil, fail, from_result, succeed}
 import id_effect_platform::error::HttpError
 import id_effect_platform::http::{HttpBody, HttpClientConfig, HttpClientService, HttpRequest, HttpResponse, ReqwestHttpClient, RetryPolicy, StreamingHttpResponse}
 
@@ -27,12 +27,6 @@ rust
 instance Clone RemoteService
   clone : &Self -> Self
   clone it = RemoteService $ Arc::clone $ &it.0
-
--- An effect for a computed result: the planned failure stays typed.
-pub lifted : given <A: Send + 'static> Result A VfetchError -> Effect A VfetchError HNil
-lifted r =
-  | r is Ok a  = succeed a
-  | r is Err e = fail e
 
 -- A failure before any answer: the connection, DNS, a timeout, a reset body.
 -- A request the client's policy refuses is final.
@@ -69,7 +63,7 @@ instance Remote HttpRemote
   text it url =
     u = url.clone ()
     v = url.clone ()
-    ((it.client.0.execute (HttpRequest::get url)).map_err (move \e -> transport u e)).flat_map (move \resp -> lifted $ text_of v resp)
+    ((it.client.0.execute (HttpRequest::get url)).map_err (move \e -> transport u e)).flat_map (move \resp -> from_result $ text_of v resp)
 
   body : &Self -> String -> Effect HttpBody VfetchError HNil
   body it url =
@@ -81,7 +75,7 @@ instance Remote HttpRemote
           max_body_bytes: Some(usize::MAX),
           ..HttpRequest::get(url)
       }
-    ((it.client.0.execute_stream req).map_err (move \e -> transport u e)).flat_map (move \resp -> lifted $ body_of v resp)
+    ((it.client.0.execute_stream req).map_err (move \e -> transport u e)).flat_map (move \resp -> from_result $ body_of v resp)
 
 -- The live caches. Retries are the fetch's (per NAR, from its first byte),
 -- so the client's own are off. Caches are on the tailnet and on localhost as
